@@ -55,14 +55,16 @@ nav .right a.on{color:var(--ink)}
 @media (hover:hover){.work-tabs a:hover{color:var(--ink)}}
 @media (hover:hover){nav .right a:hover{color:var(--ink)}}
 a:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-.switch{width:48px;height:27px;border-radius:999px;border:0;background:var(--track);position:fixed;top:30px;right:30px;cursor:pointer;padding:0;transition:background .26s ease,transform .16s var(--ease-out);z-index:200;view-transition-name:theme-switch}
-.switch:active{transform:scale(.94)}
-.switch::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .26s var(--ease-out)}
+.switch{width:48px;height:27px;border-radius:999px;border:0;background:var(--track);position:fixed;top:30px;right:30px;cursor:pointer;padding:0;transition:background .26s ease;z-index:200;view-transition-name:theme-switch;-webkit-tap-highlight-color:transparent}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:999px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .32s cubic-bezier(.34,1.36,.64,1),width .18s var(--ease-out)}
+.switch:active::after{width:28px}
 .switch[aria-checked="true"]{background:var(--on)}
 .switch[aria-checked="true"]::after{transform:translateX(21px)}
+.switch[aria-checked="true"]:active::after{transform:translateX(14px)}
 .sw{position:absolute;top:50%;width:13px;height:13px;margin-top:-6.5px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.5;transition:opacity .2s}
 .sw.sun{left:7px}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html.ink-in::view-transition-old(root){z-index:2}
 ::view-transition-old(theme-switch){display:none}
 ::view-transition-new(theme-switch){animation:none}
 ::view-transition-group(theme-switch){animation:none}
@@ -887,9 +889,34 @@ function route(forced) {
   window.scrollTo(0, 0);
 }
 
-const THEME_MS = 480, THEME_EASE = "cubic-bezier(.23,1,.32,1)";
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion:reduce)");
 const DARK_SCHEME = matchMedia("(prefers-color-scheme:dark)");
+// Ink: an organic blob with wandering fingers. Light to dark, it spills out of the switch;
+// dark to light, the ink is drawn back into the switch.
+function inkFrames(x, y, cover, out) {
+  const N = 240, F = 36, TAU = Math.PI * 2, rnd = Math.random;
+  const waves = [[3, .06], [5, .045], [8, .03], [13, .022], [21, .014], [34, .008]].map(([k, a]) => ({ k, a, p: rnd() * TAU, v: (rnd() - .5) * 3 }));
+  const fingers = Array.from({ length: 9 }, () => ({ at: rnd() * TAU, w: .035 + rnd() * .06, a: .12 + rnd() * .3, d: (rnd() - .5) * .35 }));
+  const wsum = waves.reduce((m, w) => m + w.a, 0);
+  const R = cover / (1 - wsum) * 1.03;
+  const frames = [];
+  for (let f = 0; f <= F; f++) {
+    const u = f / F;
+    // spill: quick bloom, long soak outward; draw-in: slow start, then swallowed
+    const g = out ? 1 - Math.pow(1 - u, 1.7) : Math.pow(1 - u, 1.6);
+    const r0 = R * g, reach = Math.sin(Math.PI * Math.min(1, g * 1.15)), pts = [];
+    for (let i = 0; i < N; i++) {
+      const th = i / N * TAU;
+      let n = 0;
+      for (const w of waves) n += w.a * Math.sin(w.k * th + w.p + w.v * u);
+      for (const fg of fingers) { const c = th - fg.at - fg.d * u, dth = Math.atan2(Math.sin(c), Math.cos(c)); n += fg.a * reach * Math.exp(-(dth * dth) / (2 * fg.w * fg.w)); }
+      const r = Math.max(0, r0 * (1 + n));
+      pts.push(`${(x + r * Math.cos(th)).toFixed(1)}px ${(y + r * Math.sin(th)).toFixed(1)}px`);
+    }
+    frames.push(`polygon(${pts.join(",")})`);
+  }
+  return frames;
+}
 function setTheme(t, save, e) {
   const sw = document.getElementById("theme");
   const apply = () => { document.documentElement.dataset.theme = t; sw.setAttribute("aria-checked", t === "dark"); document.dispatchEvent(new Event("themechange")); };
@@ -898,14 +925,18 @@ function setTheme(t, save, e) {
   if (!save || !e || !document.startViewTransition || reduce) { apply(); return; }
   const r = sw.getBoundingClientRect();
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  const rad = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const cover = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const out = t === "dark";
+  const root = document.documentElement;
+  root.classList.toggle("ink-in", !out);
   const vt = document.startViewTransition(apply);
   vt.ready.then(() => {
-    document.documentElement.animate(
-      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${rad}px at ${x}px ${y}px)`] },
-      { duration: THEME_MS, easing: THEME_EASE, pseudoElement: "::view-transition-new(root)" }
-    );
+    root.animate({ clipPath: inkFrames(x, y, cover, out) }, {
+      duration: out ? 900 : 680, easing: "linear",
+      pseudoElement: out ? "::view-transition-new(root)" : "::view-transition-old(root)",
+    });
   });
+  vt.finished.finally(() => root.classList.remove("ink-in"));
 }
 document.getElementById("logo").textContent = BRAND;
 const yl = document.getElementById("yearlink"); yl.textContent = YEAR; yl.href = "#" + YEAR; yl.dataset.r = YEAR;
