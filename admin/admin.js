@@ -1,7 +1,7 @@
 // etharic.com article editor.
 // Articles are _articles/<id>.html files (front matter + HTML body) in the GitHub repo.
-// This page edits them through the GitHub API with a fine-grained token that lives only in
-// this browser; GitHub Pages rebuilds the site about a minute after each save.
+// Sign-in is an authenticator code checked by the editor's Worker (/admin/api), which also holds
+// the GitHub key and saves through the GitHub API; GitHub Pages rebuilds about a minute later.
 "use strict";
 if (window.top !== window.self) { document.documentElement.innerHTML = ""; throw new Error("framed"); }
 
@@ -24,52 +24,20 @@ function toast(msg, err = false, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $toast.hidden = true; }, ms);
 }
 
-// ---------- key vault ----------
-// The GitHub key is stored only encrypted (AES-GCM, key derived from your passphrase with
-// PBKDF2-SHA256, 600k rounds). The readable key exists only in this tab's memory while unlocked;
-// reloading, closing the tab or 15 idle minutes locks the editor again.
-const VAULT_KEY = "etharic.editor.vault";
-const MAX_TRIES = 5, IDLE_MS = 15 * 60 * 1000;
-localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); // drop the older plain-text storage
-let token = "";
-const b64 = u8 => bytesToB64(u8), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-async function deriveKey(pass, salt) {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+// ---------- sign-in (authenticator code) ----------
+// The editor's backend (a Cloudflare Worker at /admin/api) checks the 6-digit code, keeps the
+// GitHub key and makes the GitHub calls. This page never sees the key; it holds only a
+// short-lived, HttpOnly sign-in cookie.
+localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem("etharic.editor.vault"); // older storage
+let signedIn = false;
+async function api(path, opts = {}) {
+  return fetch(`/admin/api${path}`, { ...opts, cache: "no-store", credentials: "same-origin", headers: { "X-Admin": "1", ...(opts.body ? { "Content-Type": "application/json" } : {}) } });
 }
-async function sealToken(t, pass) {
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await deriveKey(pass, salt), new TextEncoder().encode(t)));
-  localStorage.setItem(VAULT_KEY, JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct), tries: 0 }));
-}
-async function openVault(pass) {
-  const v = JSON.parse(localStorage.getItem(VAULT_KEY));
-  try {
-    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.iv) }, await deriveKey(pass, unb64(v.salt)), unb64(v.ct));
-    v.tries = 0; localStorage.setItem(VAULT_KEY, JSON.stringify(v));
-    return new TextDecoder().decode(pt);
-  } catch (e) {
-    v.tries = (v.tries || 0) + 1;
-    if (v.tries >= MAX_TRIES) { localStorage.removeItem(VAULT_KEY); return null; }
-    localStorage.setItem(VAULT_KEY, JSON.stringify(v));
-    return false;
-  }
-}
-const hasVault = () => !!localStorage.getItem(VAULT_KEY);
-function saveToken(t) { token = t; if (!t) localStorage.removeItem(VAULT_KEY); }
-function lock(msg) { token = ""; if (editor) { try { editor.destroy(); } catch (e) {} editor = null; } dirty = false; unlockView(msg); }
-let idleTimer;
-const bumpIdle = () => { clearTimeout(idleTimer); if (token) idleTimer = setTimeout(() => lock("Locked after 15 minutes without activity. Unsaved writing was kept on this device."), IDLE_MS); };
-["pointerdown", "keydown", "scroll"].forEach(ev => addEventListener(ev, bumpIdle, { passive: true, capture: true }));
-
-// ---------- GitHub API ----------
 async function gh(path, opts = {}) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    ...opts, cache: "no-store",
-    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28", ...(opts.body ? { "Content-Type": "application/json" } : {}) },
-  });
-  if (res.status === 401) { saveToken(""); signIn("Your GitHub key has expired or was revoked. Add a new one."); throw new Error("unauthorized"); }
-  if (!res.ok) { const j = await res.json().catch(() => ({})); const e = new Error(j.message || res.statusText); e.status = res.status; throw e; }
+  const res = await api(`/gh${path}`, opts);
+  if (res.status === 401) { signedIn = false; dirty = false; codeView("You were signed out. Enter a new code to continue. Unsaved writing was kept on this device."); throw new Error("unauthorized"); }
+  if (res.status === 409) { keyView("Your GitHub key has expired or was removed. Add a new one."); throw new Error("unauthorized"); }
+  if (!res.ok) { const j = await res.json().catch(() => ({})); const e = new Error(j.message || j.error || res.statusText); e.status = res.status; throw e; }
   return res.status === 204 ? null : res.json();
 }
 const contentsPath = p => `/repos/${OWNER}/${REPO}/contents/${p.split("/").map(encodeURIComponent).join("/")}`;
@@ -432,8 +400,13 @@ async function route() {
   lastHash = location.hash;
   if (editor) { try { editor.destroy(); } catch (e) {} editor = null; }
   dirty = false; current = null;
-  if (!token) return hasVault() ? unlockView() : signIn();
-  bumpIdle();
+  if (!signedIn) {
+    const r = await api("/me").catch(() => null);
+    if (!r || r.status !== 200) return codeView(r ? "" : "Can't reach the editor right now. Check your connection.");
+    const me = await r.json(); signedIn = true;
+    if (me.needsKey) return keyView();
+    if (me.keyExpires) { const days = (new Date(me.keyExpires.replace(" UTC", "Z").replace(" ", "T")) - Date.now()) / 864e5; if (days < 14) setTimeout(() => toast(`Your GitHub key expires in ${Math.max(0, Math.round(days))} days. Sign out, sign in, and add a new one when asked.`, false, 8000), 800); }
+  }
   const h = location.hash.slice(1);
   if (h === "sections") return sectionsView();
   if (h === "new") return editView(null);
@@ -442,62 +415,63 @@ async function route() {
 }
 
 // ---------- sign in ----------
-function signIn(msg = "") {
-  const newKey = "https://github.com/settings/personal-access-tokens/new?name=etharic.com%20editor&description=Edit%20articles%20on%20etharic.com&target_name=etharic&expires_in=90&contents=write";
+function codeView(msg = "") {
+  if (editor) { try { editor.destroy(); } catch (e) {} editor = null; }
   $app.innerHTML = `<div class="signin">
     <h1>Article editor</h1>
-    <p class="muted">Connect a GitHub key that can edit only your website's files, then lock it with a passphrase. You do this once per device.</p>
+    <p class="muted">Open Google Authenticator and enter the 6-digit code for etharic.com.</p>
+    <div class="field"><label for="code">Code</label><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000"></div>
+    <div class="err" id="err">${esc(msg)}</div>
+  </div>`;
+  const inp = document.getElementById("code"), err = document.getElementById("err");
+  inp.focus();
+  let busy = false;
+  const submit = async () => {
+    const code = inp.value.replace(/\D/g, "");
+    if (code.length !== 6 || busy) return;
+    busy = true; err.textContent = "Checking…";
+    try {
+      const r = await api("/login", { method: "POST", body: JSON.stringify({ code }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { signedIn = true; return j.needsKey ? keyView() : route(); }
+      err.textContent = j.error === "locked" ? `Too many wrong codes. Sign-in is paused for ${j.minutes} minutes.`
+        : j.error === "wrong" ? `That code didn't work. Codes change every 30 seconds and each works once. ${j.left} ${j.left === 1 ? "try" : "tries"} left.`
+        : "Sign-in was refused. Reload the page and try again.";
+      inp.value = ""; inp.focus();
+    } catch (e) { err.textContent = "Can't reach the editor right now. Check your connection."; }
+    busy = false;
+  };
+  inp.oninput = () => { if (inp.value.replace(/\D/g, "").length === 6) submit(); };
+  inp.onkeydown = e => { if (e.key === "Enter") submit(); };
+}
+function keyView(msg = "") {
+  const newKey = "https://github.com/settings/personal-access-tokens/new?name=etharic.com%20editor&description=Edit%20articles%20on%20etharic.com&target_name=etharic&expires_in=366&contents=write";
+  $app.innerHTML = `<div class="signin">
+    <h1>Connect GitHub</h1>
+    <p class="muted">One last step, done once: give the editor a GitHub key that can edit only your website's files.</p>
     <ol>
       <li>Open <a href="${newKey}" target="_blank" rel="noopener"><b>GitHub → new fine-grained key</b></a>.</li>
       <li>Under <b>Repository access</b> choose <b>Only select repositories</b> → <b>${REPO}</b>.</li>
       <li>Under <b>Permissions → Contents</b> choose <b>Read and write</b>. Leave everything else off.</li>
-      <li>Keep the <b>90-day</b> expiry, click <b>Generate token</b>, copy it and paste it here.</li>
+      <li>Click <b>Generate token</b>, copy it and paste it here.</li>
     </ol>
-    <div class="field"><label for="tok">GitHub key</label><input id="tok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>
-    <div class="field" style="margin-top:12px"><label for="pp">Passphrase for this device (at least 10 characters)</label><input id="pp" type="password" autocomplete="new-password"></div>
-    <div class="field" style="margin-top:12px"><label for="pp2">Repeat passphrase</label><div class="row"><input id="pp2" type="password" autocomplete="new-password"><button class="btn primary" id="go">Connect</button></div></div>
+    <div class="field"><label for="tok">GitHub key</label><div class="row"><input id="tok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button class="btn primary" id="go">Connect</button></div></div>
     <div class="err" id="err">${esc(msg)}</div>
-    <p class="note">The key is stored only encrypted with your passphrase, and is sent only to GitHub. It can't touch your other repositories or your account. The editor locks when you close the tab or after 15 idle minutes; ${MAX_TRIES} wrong passphrases erase the key from this device. To cut off every device at once, delete the key on GitHub.</p>
+    <p class="note">The key is stored encrypted on the editor's server, not in this browser, and is used only to save your articles.</p>
   </div>`;
   const go_ = async () => {
-    const t = document.getElementById("tok").value.trim(); const err = document.getElementById("err");
-    const pp = document.getElementById("pp").value, pp2 = document.getElementById("pp2").value;
-    if (!t) return;
-    if (!t.startsWith("github_pat_")) { err.textContent = "Use a fine-grained key (it starts with github_pat_). Classic keys can reach your whole account."; return; }
-    if (pp.length < 10) { err.textContent = "Choose a passphrase of at least 10 characters."; return; }
-    if (pp !== pp2) { err.textContent = "The two passphrases don't match."; return; }
+    const key = document.getElementById("tok").value.trim(), err = document.getElementById("err");
+    if (!key) return;
     err.textContent = "Checking…";
-    token = t;
-    try {
-      const r = await gh(`/repos/${OWNER}/${REPO}`);
-      if (!r.permissions || !r.permissions.push) { token = ""; err.textContent = "That key can read the site but can't save. Give it Contents: Read and write."; return; }
-      await sealToken(t, pp); token = t;
-      go("#"); route();
-    } catch (e) { token = ""; if (e.message !== "unauthorized") err.textContent = e.status === 404 ? `That key doesn't have access to ${REPO}.` : "GitHub didn't accept that key. Check you copied all of it."; else err.textContent = "GitHub didn't accept that key. Check you copied all of it."; }
+    const r = await api("/key", { method: "POST", body: JSON.stringify({ key }) }).catch(() => null);
+    if (!r) { err.textContent = "Can't reach the editor right now."; return; }
+    if (r.status === 401) return codeView("Your sign-in expired. Enter a new code.");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { err.textContent = j.error || "That key didn't work."; return; }
+    toast("GitHub connected."); go("#"); route();
   };
   document.getElementById("go").onclick = go_;
-  document.getElementById("pp2").onkeydown = e => { if (e.key === "Enter") go_(); };
-}
-function unlockView(msg = "") {
-  $app.innerHTML = `<div class="signin">
-    <h1>Article editor</h1>
-    <p class="muted">Enter your passphrase to unlock the editor on this device.</p>
-    <div class="field"><label for="pp">Passphrase</label><div class="row"><input id="pp" type="password" autocomplete="current-password" autofocus><button class="btn primary" id="go">Unlock</button></div></div>
-    <div class="err" id="err">${esc(msg)}</div>
-    <p class="note"><a href="#" id="reset">Use a different key</a> (erases the saved key from this device).</p>
-  </div>`;
-  const pp = document.getElementById("pp"); pp.focus();
-  const go_ = async () => {
-    const err = document.getElementById("err"); if (!pp.value) return;
-    err.textContent = "Unlocking…";
-    const t = await openVault(pp.value);
-    if (t === null) return signIn(`${MAX_TRIES} wrong passphrases: the key was erased from this device. Connect it again.`);
-    if (t === false) { const v = JSON.parse(localStorage.getItem(VAULT_KEY)); err.textContent = `Wrong passphrase. ${MAX_TRIES - v.tries} tries left before the key is erased.`; pp.select(); return; }
-    token = t; route();
-  };
-  document.getElementById("go").onclick = go_;
-  pp.onkeydown = e => { if (e.key === "Enter") go_(); };
-  document.getElementById("reset").onclick = e => { e.preventDefault(); if (confirm("Erase the saved key from this device?")) { saveToken(""); signIn(); } };
+  document.getElementById("tok").onkeydown = e => { if (e.key === "Enter") go_(); };
 }
 
 // ---------- library ----------
@@ -510,7 +484,7 @@ async function libraryView() {
   const draw = () => {
     const ql = libQuery.toLowerCase();
     const shown = articles.filter(a => (libFilter === "all" || (libFilter === "drafts" ? a.meta.draft : a.meta.section === libFilter)) && (!ql || String(a.meta.title).toLowerCase().includes(ql)));
-    $app.innerHTML = barHTML("", `<a class="btn quiet" href="#sections">Sections</a><button class="btn quiet" id="lock">Lock</button><button class="btn quiet" id="out">Sign out</button><a class="btn primary" href="#new">New article</a>`) +
+    $app.innerHTML = barHTML("", `<a class="btn quiet" href="#sections">Sections</a><button class="btn quiet" id="out">Sign out</button><a class="btn primary" href="#new">New article</a>`) +
       `<main class="lib"><div class="lib-head"><h1>Articles</h1><span class="muted" style="font-size:.85rem">${articles.length} total · ${articles.filter(a => a.meta.draft).length} drafts</span></div>
       <input class="search" type="search" placeholder="Search titles" value="${esc(libQuery)}" aria-label="Search titles">
       <div class="filters">${[["all", "All"], ["drafts", "Drafts"], ...sections.map(s => [s.key, s.label])].map(([k, l]) => `<button class="chip ${libFilter === k ? "on" : ""}" data-f="${esc(k)}">${esc(l)}</button>`).join("")}</div>
@@ -518,8 +492,7 @@ async function libraryView() {
     const s = $app.querySelector(".search");
     s.oninput = () => { libQuery = s.value; const pos = s.selectionStart; draw(); const n = $app.querySelector(".search"); n.focus(); n.setSelectionRange(pos, pos); };
     $app.querySelectorAll(".chip").forEach(c => c.onclick = () => { libFilter = c.dataset.f; draw(); });
-    document.getElementById("lock").onclick = () => lock();
-    document.getElementById("out").onclick = () => { if (confirm("Sign out and erase the saved key from this device?")) { saveToken(""); route(); } };
+    document.getElementById("out").onclick = async () => { await api("/logout", { method: "POST" }).catch(() => {}); signedIn = false; codeView(); };
   };
   draw();
 }

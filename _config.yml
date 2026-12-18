@@ -3,6 +3,7 @@ exclude:
   - PRODUCT.md
   - DESIGN.md
   - README.md
+  - worker
 
 markdown: kramdown
 kramdown:

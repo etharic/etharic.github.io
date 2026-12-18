@@ -182,3 +182,4 @@ h3.ce-header{font-size:.95rem;font-weight:600;margin:24px 0 10px}
  .mb-tools,.mb-fig.align-left .mb-tools,.mb-fig.align-right .mb-tools,.mb-fig.size-s .mb-tools{position:fixed;top:auto;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:60}
  .mb-tools button{width:34px;height:34px}
 }
+.signin input.code{height:56px;font-size:1.6rem;letter-spacing:.3em;text-align:center;font-family:"JetBrains Mono",ui-monospace,monospace}
