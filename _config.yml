@@ -10,8 +10,9 @@ kramdown:
   hard_wrap: false
   auto_ids: false
 
-# Articles live in _articles/*.md (edited in Pages CMS). Each one is published as a bare HTML
-# fragment at /a/<file-name>.html, and articles/index.json lists them for the site.
+# Articles live in _articles/*.html, written in the block editor at /admin (which commits them
+# through the GitHub API). Each is published as a bare HTML fragment at /a/<file-name>.html,
+# and articles/index.json lists them for the site. Uploaded images and videos go in /images.
 collections:
   articles:
     output: true

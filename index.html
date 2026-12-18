@@ -249,6 +249,7 @@ body.about-route main{padding-bottom:8px}
 
 /* Individual Work article */
 .work-article{position:relative}
+body{overflow-x:clip}
 .work-article .prose{margin:0 auto;font-size:16px}
 .work-article .prose h1{margin-bottom:8px}
 .work-article .article-date{color:var(--soft);font-size:.8rem;margin-bottom:28px}
@@ -290,28 +291,37 @@ body.about-route main{padding-bottom:8px}
 
 .article-subhead{font-size:.95rem;font-weight:600;margin:24px 0 10px}
 
-/* Clearline article — reference-inspired screenshot/text rows */
-.work-article.clearline-article .prose{line-height:1.62}
-.work-article.clearline-article .chapter{display:block}
-.work-article.clearline-article .chapter p{margin:0 0 16px}
-.work-article.clearline-article .clearline-feature-row{display:grid;grid-template-columns:190px minmax(0,1fr);gap:28px;align-items:center;margin:22px 0 26px;clear:both}
-.work-article.clearline-article .clearline-feature-row .article-figure{float:none;width:190px;max-width:none;height:176px;margin:0;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-.work-article.clearline-article .clearline-feature-row .article-figure img{width:100%;height:100%;max-height:none;object-fit:cover;object-position:50% 22%;border:0;border-radius:0}
-.work-article.clearline-article .clearline-feature-copy p:last-child{margin-bottom:0}
-.work-article.clearline-article .clearline-feature-copy .article-subhead{margin:0 0 8px}
-.work-article.clearline-article .clearline-feature-row:nth-of-type(even){grid-template-columns:minmax(0,1fr) 190px}
-.work-article.clearline-article .clearline-feature-row:nth-of-type(even) .article-figure{grid-column:2}
-.work-article.clearline-article .clearline-feature-row:nth-of-type(even) .clearline-feature-copy{grid-column:1;grid-row:1}
-.work-article.clearline-article .clearline-wide-figure{width:min(100%,520px);margin:22px auto 26px}
-.work-article.clearline-article .clearline-wide-figure .article-figure{float:none;width:100%;max-width:none;margin:0}
-.work-article.clearline-article .clearline-wide-figure .article-figure img{width:100%;height:auto;max-height:280px;object-fit:cover;object-position:center;border-radius:8px}
-@media (max-width:680px){
- .work-article.clearline-article .clearline-feature-row{grid-template-columns:1fr;gap:12px;margin:20px 0 24px}
- .work-article.clearline-article .clearline-feature-row .article-figure{width:min(240px,72vw);height:190px;margin:0 auto}
- .work-article.clearline-article .clearline-feature-row:nth-of-type(even){grid-template-columns:minmax(0,1fr)}
- .work-article.clearline-article .clearline-feature-row:nth-of-type(even) .article-figure{grid-column:1}
- .work-article.clearline-article .clearline-feature-row:nth-of-type(even) .clearline-feature-copy{grid-column:1;grid-row:auto}
- .work-article.clearline-article .clearline-feature-copy{text-align:left}
+/* Article layout blocks, set per block in the editor (etharic.com/admin) */
+.work-article .chapter{display:flow-root}
+.work-article .prose h2,.work-article .prose h3{clear:both}
+.work-article .article-figure img,.work-article .article-figure video{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--line)}
+.work-article .article-figure figcaption{font-size:.8rem;line-height:1.5;color:var(--soft);margin-top:8px;text-align:center}
+.work-article .article-figure.align-left,.work-article .article-figure.align-right{clear:both;width:42%;margin:6px 0 14px}
+.work-article .article-figure.align-left{float:left;margin-right:26px}
+.work-article .article-figure.align-right{float:right;margin-left:26px}
+.work-article .article-figure.align-left figcaption,.work-article .article-figure.align-right figcaption{text-align:left}
+.work-article .article-figure.size-s{width:31%}
+.work-article .article-figure.align-left.size-l,.work-article .article-figure.align-right.size-l{width:50%}
+.work-article .article-figure.align-center,.work-article .article-figure.align-wide,.work-article .article-figure.align-full,.work-article .prose blockquote,.article-table-wrap{clear:both}
+.work-article .article-figure.align-center{width:100%;margin:28px auto}
+.work-article .article-figure.align-center.size-s{width:44%}
+.work-article .article-figure.align-center.size-m{width:72%}
+.work-article .article-figure.align-wide{width:calc(100% + 160px);max-width:calc(100vw - 48px);margin:32px 0;position:relative;left:50%;transform:translateX(-50%)}
+.work-article .article-figure.align-full{width:100vw;margin:36px 0;position:relative;left:50%;transform:translateX(-50%)}
+.work-article .article-figure.align-full img,.work-article .article-figure.align-full video,.work-article .article-figure.align-full .video-frame{border-radius:0;border-left:0;border-right:0}
+.work-article .video-frame{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.work-article .video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.work-article .prose blockquote{margin:28px 0;padding:2px 0 2px 20px;border-left:2px solid var(--ink);font-size:1.06em}
+.work-article .prose blockquote p{margin:0 0 6px}
+.work-article .prose blockquote cite{display:block;font-style:normal;font-size:.8rem;color:var(--soft)}
+.work-article .prose hr{border:0;height:auto;margin:34px 0;text-align:center;clear:both}
+.work-article .prose hr::before{content:"\00b7\2003\00b7\2003\00b7";color:var(--soft);letter-spacing:.2em}
+.work-article .prose code{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:.86em;background:var(--hover);padding:1px 5px;border-radius:4px}
+@media (max-width:820px){.work-article .article-figure.align-wide{width:100%;left:auto;transform:none}}
+@media (max-width:600px){
+ .work-article .article-figure.align-left,.work-article .article-figure.align-right{float:none;width:72%;margin:22px auto}
+ .work-article .article-figure.size-s{width:62%}
+ .work-article .article-figure.align-left figcaption,.work-article .article-figure.align-right figcaption{text-align:center}
 }
 /* ---------- homepage: bottom row, cue, closing row ---------- */
 .hero-foot{position:absolute;left:24px;right:24px;top:calc(100vh - 24px);top:calc(100svh - 24px);transform:translateY(-100%);display:flex;align-items:center;justify-content:space-between;gap:16px;z-index:50}
@@ -722,13 +732,13 @@ function post(p) {
 }
 
 
-// ---------- articles: written in Pages CMS as _articles/*.md, built by GitHub Pages ----------
+// ---------- articles: written in the editor at /admin as _articles/*.html, built by GitHub Pages ----------
 // /articles/index.json lists them, /articles/sections.json lists the sections,
 // and each article body is a bare HTML fragment at /a/<id>.html.
 let ARTICLE_INDEX = {};
 const slugify = t => String(t).toLowerCase().replace(/&[a-z]+;/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const countWords = el => (el.textContent.trim().match(/\S+/g) || []).length;
-// turn the CMS's plain HTML into the site's article markup, split into chapters at each h2
+// turn the editor's plain HTML into the site's article markup, split into chapters at each h2
 function buildArticle(meta, html) {
   const box = document.createElement("div");
   box.innerHTML = html;
@@ -738,6 +748,11 @@ function buildArticle(meta, html) {
       const fig = document.createElement("figure"); fig.className = "article-figure";
       img.loading = "lazy"; img.decoding = "async"; fig.appendChild(img); pEl.replaceWith(fig);
     }
+  });
+  box.querySelectorAll("figure").forEach(f => {
+    f.classList.add("article-figure");
+    f.querySelectorAll("img").forEach(i => { i.loading = "lazy"; i.decoding = "async"; });
+    f.querySelectorAll("iframe").forEach(i => { i.referrerPolicy = "strict-origin-when-cross-origin"; });
   });
   box.querySelectorAll("table").forEach(t => {
     t.className = "article-table";
@@ -769,7 +784,7 @@ function buildArticle(meta, html) {
   });
   const rail = `<aside class="chapter-rail" aria-label="chapters"><div class="chapter-rail-head"><button type="button" data-top-link>chapters</button><span>${total} words</span></div><div class="chapter-rail-list">` +
     parts.map(c => `<button type="button" class="chapter-link" data-chapter="${c.id}"><span class="chapter-dot"></span><span>${esc(c.title)} <span class="chapter-words">(${c.words} words)</span></span></button>`).join("") + `</div></aside>`;
-  return `<div class="work-article ${meta.id === "clearline-why-i-built-it" ? "clearline-article" : ""}">${rail}<article class="prose"><h1>${esc(meta.title)}</h1><div class="article-date">${esc(meta.display)} · ${total} words</div>${parts.map(c => c.html).join("")}</article></div>`;
+  return `<div class="work-article">${rail}<article class="prose"><h1>${esc(meta.title)}</h1><div class="article-date">${esc(meta.display)} · ${total} words</div>${parts.map(c => c.html).join("")}</article></div>`;
 }
 const APP = document.getElementById("app");
 // Fade new page content in. Opacity only: a transform here would re-anchor the
@@ -797,7 +812,6 @@ function renderArticleRoute(id){
     APP.innerHTML = buildArticle(meta, html);
     enterPage();
     requestAnimationFrame(()=>{
-      if(id==="clearline-why-i-built-it") setupClearlineLayout();
       setupChapterRail();
     });
   }).catch(() => {
@@ -963,34 +977,6 @@ setTheme(saved || (DARK_SCHEME.matches ? "dark" : "light"), false);
 document.getElementById("theme").onclick = (e) => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true, e);
 
 
-function setupClearlineLayout(){
- const article=document.querySelector(".work-article.clearline-article");
- if(!article)return;
- const figures=[...article.querySelectorAll(".article-figure")];
- figures.forEach(fig=>{
-   const img=fig.querySelector("img"); if(!img)return;
-   const src=img.getAttribute("src")||"";
-   if(src.includes("clearline-windows")||src.includes("clearline-sync")){
-     const wide=document.createElement("div");wide.className="clearline-wide-figure";
-     fig.parentNode.insertBefore(wide,fig);wide.appendChild(fig);return;
-   }
-   const subhead=fig.previousElementSibling&&fig.previousElementSibling.matches(".article-subhead")?fig.previousElementSibling:null;
-   const row=document.createElement("div");row.className="clearline-feature-row";
-   const copy=document.createElement("div");copy.className="clearline-feature-copy";
-   const parent=fig.parentNode;
-   if(subhead)parent.insertBefore(row,subhead);else parent.insertBefore(row,fig);
-   row.appendChild(fig);row.appendChild(copy);
-   if(subhead)copy.appendChild(subhead);
-   let n=row.nextSibling,moved=0;
-   while(n&&moved<2){
-     const next=n.nextSibling;
-     if(n.nodeType===1&&n.matches("p")){copy.appendChild(n);moved++;}
-     else if(n.nodeType===3&&!n.textContent.trim()){}
-     else break;
-     n=next;
-   }
- });
-}
 let chapterRailCleanup = null;
 function setupChapterRail(){
  if(chapterRailCleanup){chapterRailCleanup();chapterRailCleanup=null;}

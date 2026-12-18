@@ -20,7 +20,7 @@ One person standing between finance and engineering, writing well-researched ess
 
 ## Operating Context
 
-Static single-page site on GitHub Pages (custom domain etharic.com), hash routing, one `index.html` with inline CSS/JS. Articles are Markdown files in `_articles/` with front matter (title, date, section, image, draft), edited by the owner in Pages CMS (`.pages.yml`); GitHub Pages' Jekyll build publishes each as `/a/<id>.html` and lists them in `/articles/index.json`, with sections in `_data/sections.yml`. Visitors on desktop and iPhone; light and dark themes with a toggle.
+Static single-page site on GitHub Pages (custom domain etharic.com), hash routing, one `index.html` with inline CSS/JS. Articles are HTML files in `_articles/` with front matter (title, date, section, image, draft), written by the owner in the block editor at `/admin` (Editor.js, vendored in `vendor/editor/`; saves commit through the GitHub API with a fine-grained token kept in the owner's browser; media uploads go to `/images`). Images and videos carry layout classes (`align-left|right|center|wide|full`, `size-s|m|l`) that the site renders, with text wrapping around side-aligned media. GitHub Pages' Jekyll build publishes each as `/a/<id>.html` and lists them in `/articles/index.json`, with sections in `_data/sections.yml`. Visitors on desktop and iPhone; light and dark themes with a toggle.
 
 ## Capabilities and Constraints
 
